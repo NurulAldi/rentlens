@@ -1,6 +1,6 @@
 import 'user.dart';
 
-enum UserRole { peminjam, pemilik }
+enum UserRole { peminjam, pemilik, admin }
 
 class Session {
   static UserRole? currentRole;
@@ -18,8 +18,10 @@ class Session {
 
   static bool get isPemilik => currentRole == UserRole.pemilik;
   static bool get isPeminjam => currentRole == UserRole.peminjam;
+  static bool get isAdmin => currentRole == UserRole.admin;
   static bool get isLoggedIn => currentRole != null;
 
   static String get username => currentUser?.username ?? 'User';
   static String get email => currentUser?.email ?? '';
+  static String? get profileImage => currentUser?.profileImage;
 }

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'models/session.dart';
-import 'services/user_service.dart';
+import 'repositories/user_repository.dart';
 import 'providers/profile_provider.dart';
 import 'providers/peminjam_profile_provider.dart';
+import 'providers/product_provider.dart';
+import 'providers/booking_provider.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -18,7 +20,8 @@ class _LoginPageState extends State<LoginPage> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   bool _obscure = true;
-  final _userService = UserService();
+  final _userRepo = UserRepository();
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -27,43 +30,98 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  void _login() {
+  Future<void> _login() async {
+    if (_isLoading) return;
+
+    setState(() => _isLoading = true);
+
     final email = _emailController.text.trim();
     final password = _passwordController.text;
-    final role = isBorrower ? 'Peminjam' : 'Pemilik';
 
-    final (success, message, user) = _userService.login(
-      email: email,
-      password: password,
-      role: role,
-    );
+    try {
+      final (user, error) = await _userRepo.signIn(
+        email: email,
+        password: password,
+      );
 
-    if (!success || user == null) {
+      if (!mounted) return;
+
+      if (error != null || user == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error ?? 'Login gagal'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        setState(() => _isLoading = false);
+        return;
+      }
+
+      // Check role matches selection
+      final expectedRole = isBorrower ? 'Peminjam' : 'Pemilik';
+      if (user.role != expectedRole) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Akun ini terdaftar sebagai ${user.role}, bukan $expectedRole',
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+        await _userRepo.signOut();
+        setState(() => _isLoading = false);
+        return;
+      }
+
+      // Login berhasil, simpan ke session
+      if (user.role == 'Pemilik') {
+        Session.login(UserRole.pemilik, user: user);
+
+        // Reload providers
+        await Provider.of<ProfileProvider>(
+          context,
+          listen: false,
+        ).reloadFromSupabase();
+        await Provider.of<ProductProvider>(
+          context,
+          listen: false,
+        ).reloadFromSupabase();
+        await Provider.of<BookingProvider>(
+          context,
+          listen: false,
+        ).fetchBookings();
+
+        if (!mounted) return;
+        Navigator.pushReplacementNamed(context, '/pemilik/dashboard');
+      } else {
+        Session.login(UserRole.peminjam, user: user);
+
+        // Reload providers
+        await Provider.of<PeminjamProfileProvider>(
+          context,
+          listen: false,
+        ).reloadFromSupabase();
+        await Provider.of<ProductProvider>(
+          context,
+          listen: false,
+        ).reloadFromSupabase();
+        await Provider.of<BookingProvider>(
+          context,
+          listen: false,
+        ).fetchBookings();
+
+        if (!mounted) return;
+        Navigator.pushReplacementNamed(context, '/home');
+      }
+    } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message), backgroundColor: Colors.red),
+        SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
       );
-      return;
-    }
-
-    // Login berhasil, simpan ke session
-    if (role == 'Pemilik') {
-      Session.login(UserRole.pemilik, user: user);
-      // Reload profile provider
-      final profileProvider = Provider.of<ProfileProvider>(
-        context,
-        listen: false,
-      );
-      profileProvider.reloadFromSession();
-      Navigator.pushReplacementNamed(context, '/pemilik/dashboard');
-    } else {
-      Session.login(UserRole.peminjam, user: user);
-      // Reload profile provider
-      final profileProvider = Provider.of<PeminjamProfileProvider>(
-        context,
-        listen: false,
-      );
-      profileProvider.reloadFromSession();
-      Navigator.pushReplacementNamed(context, '/home');
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -140,6 +198,22 @@ class _LoginPageState extends State<LoginPage> {
                   actionText: 'Daftar',
                   onTap: () =>
                       Navigator.pushReplacementNamed(context, '/register'),
+                ),
+                const SizedBox(height: 8),
+                Center(
+                  child: TextButton.icon(
+                    onPressed: () {
+                      Navigator.pushNamed(context, '/admin/login');
+                    },
+                    icon: const Icon(Icons.admin_panel_settings, size: 18),
+                    label: const Text(
+                      'Admin Login',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.grey.shade600,
+                    ),
+                  ),
                 ),
               ],
             ),

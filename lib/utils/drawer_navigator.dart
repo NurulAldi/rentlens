@@ -30,12 +30,36 @@ class DrawerNavigator {
         Navigator.pushReplacementNamed(context, '/notifications');
         break;
 
+      case DrawerMenu.inbox:
+        Navigator.pushNamed(context, '/inbox');
+        break;
+
       case DrawerMenu.profil:
         if (isPeminjam) {
           Navigator.pushReplacementNamed(context, '/profile');
         } else {
           Navigator.pushReplacementNamed(context, '/pemilik/profile');
         }
+        break;
+
+      case DrawerMenu.kyc:
+        Navigator.pushNamed(context, '/kyc/status');
+        break;
+
+      case DrawerMenu.adminKyc:
+        Navigator.pushNamed(context, '/admin/kyc');
+        break;
+
+      case DrawerMenu.adminReports:
+        Navigator.pushNamed(context, '/admin/reports');
+        break;
+
+      case DrawerMenu.adminUserReports:
+        Navigator.pushNamed(context, '/admin/user-reports');
+        break;
+
+      case DrawerMenu.adminPayments:
+        Navigator.pushNamed(context, '/admin/payments');
         break;
     }
   }

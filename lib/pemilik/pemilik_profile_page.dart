@@ -37,6 +37,10 @@ class _PemilikProfilePageState extends State<PemilikProfilePage>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    // Reload products when page loads to get latest ratings
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Provider.of<ProductProvider>(context, listen: false).reloadFromSupabase();
+    });
   }
 
   @override
@@ -47,20 +51,20 @@ class _PemilikProfilePageState extends State<PemilikProfilePage>
 
   String _formatDate(DateTime date) {
     final months = [
-      'Januari',
-      'Februari',
-      'Maret',
-      'April',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
       'Mei',
-      'Juni',
-      'Juli',
-      'Agustus',
-      'September',
-      'Oktober',
-      'November',
-      'Desember',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
-    return '${date.day} ${months[date.month - 1]} ${date.year}';
+    return '${months[date.month - 1]} ${date.year}';
   }
 
   @override
@@ -146,80 +150,151 @@ class _PemilikProfilePageState extends State<PemilikProfilePage>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Header
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 24,
-                      backgroundColor: Colors.grey.shade300,
-                      backgroundImage: profileProvider.imagePath != null
-                          ? FileImage(File(profileProvider.imagePath!))
-                          : profileProvider.imageAsset != null
-                          ? AssetImage(profileProvider.imageAsset!)
-                                as ImageProvider
-                          : null,
-                      child:
-                          profileProvider.imagePath == null &&
-                              profileProvider.imageAsset == null
-                          ? const Icon(
-                              Icons.person,
-                              size: 24,
-                              color: Colors.grey,
-                            )
-                          : null,
-                    ),
-                    const SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          profileProvider.name,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
+                Center(
+                  child: Column(
+                    children: [
+                      CircleAvatar(
+                        radius: 48,
+                        backgroundColor: Colors.grey.shade300,
+                        backgroundImage: profileProvider.imagePath != null
+                            ? FileImage(File(profileProvider.imagePath!))
+                            : profileProvider.imageAsset != null
+                            ? (profileProvider.imageAsset!.startsWith(
+                                        'http://',
+                                      ) ||
+                                      profileProvider.imageAsset!.startsWith(
+                                        'https://',
+                                      ))
+                                  ? NetworkImage(profileProvider.imageAsset!)
+                                        as ImageProvider
+                                  : AssetImage(profileProvider.imageAsset!)
+                                        as ImageProvider
+                            : null,
+                        child:
+                            profileProvider.imagePath == null &&
+                                profileProvider.imageAsset == null
+                            ? const Icon(
+                                Icons.person,
+                                size: 48,
+                                color: Colors.grey,
+                              )
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            profileProvider.name,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          profileProvider.joinDate != null
-                              ? 'Tanggal Bergabung: ${_formatDate(profileProvider.joinDate!)}'
-                              : 'Tanggal Bergabung: -',
-                          style: const TextStyle(color: Colors.black54),
-                        ),
-                      ],
-                    ),
-                  ],
+                          if (profileProvider.isVerified) ...[
+                            const SizedBox(width: 6),
+                            Image.asset(
+                              'assets/images/verified.png',
+                              width: 20,
+                              height: 20,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 16),
 
-                // Biodata Pemilik
-                _SectionCard(
-                  title: 'Biodata Pemilik',
-                  trailing: const SizedBox.shrink(),
-                  child: Column(
-                    children: [
-                      _infoRow(
-                        'Terverifikasi',
-                        Image.asset(
-                          'assets/images/verified.png',
-                          width: 18,
-                          height: 18,
-                        ),
+                // Info Card without title
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x14000000),
+                        blurRadius: 10,
+                        offset: Offset(0, 4),
                       ),
-                      const SizedBox(height: 12),
-                      _infoRow(
-                        'Bio',
+                    ],
+                  ),
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Info row with icons (responsive wrap)
+                      Wrap(
+                        spacing: 16,
+                        runSpacing: 8,
+                        children: [
+                          if (profileProvider.joinDate != null)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.calendar_today,
+                                  size: 16,
+                                  color: Colors.grey,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Bergabung ${_formatDate(profileProvider.joinDate!)}',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.phone, size: 16, color: Colors.grey),
+                              SizedBox(width: 6),
+                              Text(
+                                '08123456789',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.location_on,
+                                size: 16,
+                                color: Colors.grey,
+                              ),
+                              SizedBox(width: 6),
+                              Text(
+                                'Murai 22B',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      // Bio section
+                      if (profileProvider.bio.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        const Divider(),
+                        const SizedBox(height: 8),
                         Text(
-                          profileProvider.bio.isEmpty
-                              ? '-'
-                              : profileProvider.bio,
-                          textAlign: TextAlign.right,
-                          style: TextStyle(
-                            color: profileProvider.bio.isEmpty
-                                ? Colors.grey
-                                : Colors.black,
+                          profileProvider.bio,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: Colors.black87,
+                            height: 1.4,
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
@@ -295,63 +370,6 @@ class _PemilikProfilePageState extends State<PemilikProfilePage>
       },
     );
   }
-}
-
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.title, required this.child, this.trailing});
-  final String title;
-  final Widget child;
-  final Widget? trailing;
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x14000000),
-            blurRadius: 10,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const Spacer(),
-              if (trailing != null) trailing!,
-            ],
-          ),
-          const SizedBox(height: 12),
-          child,
-        ],
-      ),
-    );
-  }
-}
-
-Widget _infoRow(String label, Widget value) {
-  return Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      SizedBox(width: 120, child: Text(label)),
-      const SizedBox(width: 8),
-      Expanded(
-        child: Align(alignment: Alignment.centerRight, child: value),
-      ),
-    ],
-  );
 }
 
 class _StatsCard extends StatelessWidget {
@@ -523,13 +541,20 @@ class _StoreTab extends StatelessWidget {
                     final product = filteredProducts[index];
 
                     return GestureDetector(
-                      onTap: () {
-                        Navigator.push(
+                      onTap: () async {
+                        await Navigator.push(
                           context,
                           MaterialPageRoute(
                             builder: (_) => ProductDetailPage(product: product),
                           ),
                         );
+                        // Reload products after returning to refresh ratings
+                        if (context.mounted) {
+                          Provider.of<ProductProvider>(
+                            context,
+                            listen: false,
+                          ).reloadFromSupabase();
+                        }
                       },
                       child: Container(
                         decoration: BoxDecoration(

@@ -1,7 +1,13 @@
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import '../models/session.dart';
+import '../repositories/user_repository.dart';
+import '../services/storage_service.dart';
 
 class ProfileProvider extends ChangeNotifier {
+  final _repo = UserRepository();
+  final _storage = StorageService();
+
   String _name = '';
   String _bio = '';
   String? _imageAsset;
@@ -26,45 +32,71 @@ class ProfileProvider extends ChangeNotifier {
     final user = Session.currentUser;
     if (user == null) return;
 
-    // Untuk akun pemilik1, gunakan nama "Mas Amba" (data hardcode)
-    if (user.username.toLowerCase() == 'pemilik1') {
-      _name = 'Mas Amba';
-    } else {
-      // Untuk akun baru, gunakan username sebagai nama
-      _name = user.username;
-    }
-
+    // Gunakan username dari database
+    _name = user.username;
     _bio = user.bio ?? '';
     _imageAsset = user.profileImage;
+    _imagePath = null; // Clear local path when loading from session
     _joinDate = user.joinDate;
     _isVerified = user.isVerified;
     notifyListeners();
   }
 
-  // Reload data dari session (dipanggil setelah login)
+  // Reload data from Supabase (call after login/signup)
+  Future<void> reloadFromSupabase() async {
+    try {
+      final user = await _repo.getCurrentProfile();
+      if (user != null) {
+        Session.currentUser = user;
+        _loadFromSession();
+      }
+    } catch (e) {
+      debugPrint('Error loading profile: $e');
+    }
+  }
+
+  // Legacy method for backwards compatibility
   void reloadFromSession() {
     _loadFromSession();
   }
 
-  // Update profile
-  void updateProfile({
-    required String name,
+  // Update profile (with Supabase upload)
+  Future<String?> updateProfile({
+    String? username,
     required String bio,
-    String? imagePath,
-    String? imageAsset,
-  }) {
-    _name = name;
-    _bio = bio;
+    File? imageFile,
+  }) async {
+    try {
+      String? avatarUrl;
 
-    if (imagePath != null) {
-      _imagePath = imagePath;
-      _imageAsset = null;
-    } else if (imageAsset != null) {
-      _imageAsset = imageAsset;
-      _imagePath = null;
+      // Upload image to Supabase Storage if provided
+      if (imageFile != null) {
+        final user = Session.currentUser;
+        if (user == null) return 'User not logged in';
+
+        avatarUrl = await _storage.uploadAvatarImage(imageFile, user.username);
+      }
+
+      // Update profile in Supabase
+      final (updatedUser, error) = await _repo.updateProfile(
+        username: username,
+        bio: bio,
+        avatarUrl: avatarUrl,
+      );
+
+      if (error != null) return error;
+
+      // Update session and local state
+      if (updatedUser != null) {
+        Session.currentUser = updatedUser;
+        _loadFromSession();
+      }
+
+      return null; // Success
+    } catch (e) {
+      debugPrint('Error updating profile: $e');
+      return 'Gagal update profile: $e';
     }
-
-    notifyListeners();
   }
 
   // Reset to session data

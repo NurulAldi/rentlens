@@ -8,6 +8,7 @@ import '../utils/drawer_navigator.dart';
 import '../widgets/product_image_widget.dart';
 import '../models/session.dart';
 import '../providers/product_provider.dart';
+import '../pages/inbox_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -27,6 +28,15 @@ class _HomePageState extends State<HomePage> {
   ];
   int selectedIndex = 0;
   DrawerMenu activeDrawerMenu = DrawerMenu.home;
+
+  @override
+  void initState() {
+    super.initState();
+    // Load products from Supabase when page first loads
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<ProductProvider>().reloadFromSupabase();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +77,16 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ],
+          ),
+          floatingActionButton: FloatingActionButton(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const InboxPage()),
+              );
+            },
+            backgroundColor: const Color(0xFF5C62F6),
+            child: const Icon(Icons.chat_bubble_outline, color: Colors.white),
           ),
           body: CustomScrollView(
             slivers: [

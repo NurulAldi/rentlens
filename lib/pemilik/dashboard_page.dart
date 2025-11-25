@@ -5,6 +5,7 @@ import '../widgets/app_drawer.dart';
 import '../utils/drawer_navigator.dart';
 import '../models/product.dart';
 import '../models/session.dart';
+import '../pages/inbox_page.dart';
 import 'product_form_page.dart';
 
 class PemilikDashboardPage extends StatefulWidget {
@@ -79,6 +80,16 @@ class _PemilikDashboardPageState extends State<PemilikDashboardPage> {
             ),
           ),
         ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const InboxPage()),
+          );
+        },
+        backgroundColor: const Color(0xFF5C62F6),
+        child: const Icon(Icons.chat_bubble_outline, color: Colors.white),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),

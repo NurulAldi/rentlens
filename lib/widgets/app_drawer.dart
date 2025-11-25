@@ -2,7 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../models/session.dart';
 
-enum DrawerMenu { home, dashboard, produk, notifikasi, profil }
+enum DrawerMenu {
+  home,
+  dashboard,
+  produk,
+  notifikasi,
+  inbox,
+  profil,
+  kyc,
+  adminKyc,
+  adminReports,
+  adminUserReports,
+  adminPayments,
+}
 
 class AppDrawer extends StatelessWidget {
   final DrawerMenu activeMenu;
@@ -121,10 +133,54 @@ class AppDrawer extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               item(
+                menu: DrawerMenu.inbox,
+                label: 'Chat',
+                iconAsset:
+                    'assets/images/store.svg', // Using store icon temporarily for chat
+              ),
+              const SizedBox(height: 8),
+              item(
                 menu: DrawerMenu.profil,
                 label: 'Profil',
                 iconAsset: 'assets/images/profile.svg',
               ),
+              // KYC menu for peminjam and pemilik (not admin)
+              if (!Session.isAdmin) ...[
+                const SizedBox(height: 8),
+                item(
+                  menu: DrawerMenu.kyc,
+                  label: 'Verifikasi KYC',
+                  iconAsset:
+                      'assets/images/notif.svg', // TODO: add proper KYC icon
+                ),
+              ],
+              // Admin KYC menu (only for admin)
+              if (Session.isAdmin) ...[
+                const SizedBox(height: 8),
+                item(
+                  menu: DrawerMenu.adminKyc,
+                  label: 'Review KYC',
+                  iconAsset: 'assets/images/notif.svg', // TODO: add proper icon
+                ),
+                const SizedBox(height: 8),
+                item(
+                  menu: DrawerMenu.adminReports,
+                  label: 'Laporan Produk',
+                  iconAsset: 'assets/images/notif.svg', // TODO: add proper icon
+                ),
+                const SizedBox(height: 8),
+                item(
+                  menu: DrawerMenu.adminUserReports,
+                  label: 'Laporan Pengguna',
+                  iconAsset: 'assets/images/notif.svg', // TODO: add proper icon
+                ),
+                const SizedBox(height: 8),
+                item(
+                  menu: DrawerMenu.adminPayments,
+                  label: 'Verifikasi Pembayaran',
+                  iconAsset: 'assets/images/notif.svg', // TODO: add proper icon
+                ),
+              ],
             ],
           ),
         ),

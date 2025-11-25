@@ -1,39 +1,50 @@
 import 'package:flutter/foundation.dart';
 import '../models/product.dart';
 import '../models/session.dart';
+import '../repositories/product_repository.dart';
 
 class ProductProvider extends ChangeNotifier {
-  final List<Product> _products = [];
+  final _repo = ProductRepository();
+  List<Product> _products = [];
 
   // Getter untuk mendapatkan semua produk milik user yang sedang login
   List<Product> get products {
-    if (Session.username == 'pemilik1') {
-      return List.unmodifiable(_products);
+    // For pemilik: filter only their products
+    if (Session.isPemilik) {
+      return List.unmodifiable(
+        _products.where((p) => p.owner == Session.username).toList(),
+      );
     }
-    // For new users, filter only their products
-    return List.unmodifiable(
-      _products.where((p) => p.owner == Session.username).toList(),
-    );
+    // For peminjam: show all products
+    return List.unmodifiable(_products);
   }
 
-  // Getter untuk produk tersedia (tidak dibooking) milik user
+  // Getter untuk produk tersedia (tidak dibooking)
   List<Product> get availableProducts {
-    if (Session.username == 'pemilik1') {
-      return _products.where((p) => !p.isBooked).toList();
+    // For pemilik: show only their available products
+    if (Session.isPemilik) {
+      final filtered = _products
+          .where((p) => !p.isBooked && p.owner == Session.username)
+          .toList();
+      debugPrint('📊 availableProducts (PEMILIK): ${filtered.length} products');
+      return filtered;
     }
-    return _products
-        .where((p) => !p.isBooked && p.owner == Session.username)
-        .toList();
+    // For peminjam: show all available products from all owners
+    final filtered = _products.where((p) => !p.isBooked).toList();
+    debugPrint('📊 availableProducts (PEMINJAM): ${filtered.length} products');
+    return filtered;
   }
 
-  // Getter untuk produk yang dibooking milik user
+  // Getter untuk produk yang dibooking
   List<Product> get bookedProducts {
-    if (Session.username == 'pemilik1') {
-      return _products.where((p) => p.isBooked).toList();
+    // For pemilik: show only their booked products
+    if (Session.isPemilik) {
+      return _products
+          .where((p) => p.isBooked && p.owner == Session.username)
+          .toList();
     }
-    return _products
-        .where((p) => p.isBooked && p.owner == Session.username)
-        .toList();
+    // For peminjam: show all booked products from all owners
+    return _products.where((p) => p.isBooked).toList();
   }
 
   // Filter produk berdasarkan kategori
@@ -51,91 +62,74 @@ class ProductProvider extends ChangeNotifier {
     return _products.where((p) => p.owner == owner).toList();
   }
 
-  // Inisialisasi dengan data dummy
-  void initializeDummyData() {
-    if (_products.isEmpty) {
-      _products.addAll([
-        Product(
-          id: 't1',
-          name: 'Nikon Z6 III',
-          imageAsset: 'assets/images/gambar_produk.png',
-          pricePerDay: 199000,
-          rating: 4.0,
-          owner: 'Mas Amba',
-          description:
-              'Kamera profesional dengan sensor full-frame 24MP, ideal untuk fotografi dan videografi.',
-          category: 'Kamera',
-          isBooked: false,
-        ),
-        Product(
-          id: 't2',
-          name: 'Canon EOS R6',
-          imageAsset: 'assets/images/gambar_produk.png',
-          pricePerDay: 250000,
-          rating: 4.5,
-          owner: 'Mas Amba',
-          description:
-              'Kamera mirrorless full-frame dengan autofocus canggih dan stabilisasi gambar.',
-          category: 'Kamera',
-          isBooked: false,
-        ),
-        Product(
-          id: 't3',
-          name: 'Sony A7 IV',
-          imageAsset: 'assets/images/gambar_produk.png',
-          pricePerDay: 280000,
-          rating: 4.8,
-          owner: 'Mas Amba',
-          description:
-              'Kamera hybrid untuk foto dan video dengan resolusi tinggi.',
-          category: 'Kamera',
-          isBooked: false,
-        ),
-        Product(
-          id: 't4',
-          name: 'Nikon D5600',
-          imageAsset: 'assets/images/gambar_produk.png',
-          pricePerDay: 150000,
-          rating: 4.2,
-          owner: 'Mas Amba',
-          description: 'DSLR entry-level dengan kualitas gambar excellent.',
-          category: 'Kamera',
-          isBooked: false,
-        ),
-        Product(
-          id: 'b1',
-          name: 'Canon EF 50mm f/1.8',
-          imageAsset: 'assets/images/gambar_produk.png',
-          pricePerDay: 75000,
-          rating: 4.6,
-          owner: 'Mas Amba',
-          description: 'Lensa prime terbaik untuk portrait photography.',
-          category: 'Lensa',
-          isBooked: true,
-        ),
-      ]);
-    }
-  }
+  /// Load products from Supabase
+  Future<void> reloadFromSupabase({String? category}) async {
+    try {
+      debugPrint(
+        '🔄 ProductProvider.reloadFromSupabase() - isPemilik: ${Session.isPemilik}',
+      );
 
-  // CREATE - Tambah produk baru
-  void addProduct(Product product) {
-    _products.add(product);
-    notifyListeners();
-  }
-
-  // UPDATE - Edit produk
-  void updateProduct(Product updatedProduct) {
-    final index = _products.indexWhere((p) => p.id == updatedProduct.id);
-    if (index != -1) {
-      _products[index] = updatedProduct;
+      // For pemilik: load only their products
+      // For peminjam: load all products from all pemilik
+      if (Session.isPemilik) {
+        _products = await _repo.listMine(category: category);
+        debugPrint('✅ Loaded ${_products.length} products (MINE)');
+      } else {
+        _products = await _repo.listAll(category: category);
+        debugPrint('✅ Loaded ${_products.length} products (ALL)');
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('❌ Error loading products: $e');
+      _products = [];
       notifyListeners();
     }
   }
 
-  // DELETE - Hapus produk
-  void deleteProduct(String productId) {
-    _products.removeWhere((p) => p.id == productId);
+  /// Legacy method: Initialize dummy data (kept for backward compatibility during migration)
+  void initializeDummyData() {
+    // No longer needed with Supabase, but kept to avoid breaking existing code
+    // Data will be loaded from Supabase via reloadFromSupabase()
     notifyListeners();
+  }
+
+  // CREATE - Tambah produk baru
+  Future<void> addProduct(Product product) async {
+    try {
+      final created = await _repo.add(product);
+      _products.insert(0, created);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Error adding product: $e');
+      rethrow;
+    }
+  }
+
+  // UPDATE - Edit produk
+  Future<void> updateProduct(Product updatedProduct) async {
+    try {
+      final updated = await _repo.update(updatedProduct);
+      final index = _products.indexWhere((p) => p.id == updated.id);
+      if (index != -1) {
+        _products[index] = updated;
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('Error updating product: $e');
+      rethrow;
+    }
+  }
+
+  // DELETE - Hapus produk
+  Future<void> deleteProduct(String productId) async {
+    try {
+      await _repo.remove(productId);
+      _products.removeWhere((p) => p.id == productId);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Error deleting product: $e');
+      rethrow;
+    }
   }
 
   // DELETE - Hapus multiple produk
@@ -156,11 +150,60 @@ class ProductProvider extends ChangeNotifier {
         pricePerDay: product.pricePerDay,
         rating: product.rating,
         owner: product.owner,
+        ownerId: product.ownerId,
         description: product.description,
         category: product.category,
         isBooked: !product.isBooked,
       );
       notifyListeners();
+    }
+  }
+
+  // Mark product as booked (when booking is approved)
+  void markProductAsBooked(String productId) {
+    final index = _products.indexWhere((p) => p.id == productId);
+    if (index != -1) {
+      final product = _products[index];
+      if (!product.isBooked) {
+        _products[index] = Product(
+          id: product.id,
+          name: product.name,
+          imageAsset: product.imageAsset,
+          pricePerDay: product.pricePerDay,
+          rating: product.rating,
+          owner: product.owner,
+          ownerId: product.ownerId,
+          description: product.description,
+          category: product.category,
+          isBooked: true,
+        );
+        debugPrint('✅ Product ${product.name} marked as booked');
+        notifyListeners();
+      }
+    }
+  }
+
+  // Mark product as available (when booking is completed/cancelled)
+  void markProductAsAvailable(String productId) {
+    final index = _products.indexWhere((p) => p.id == productId);
+    if (index != -1) {
+      final product = _products[index];
+      if (product.isBooked) {
+        _products[index] = Product(
+          id: product.id,
+          name: product.name,
+          imageAsset: product.imageAsset,
+          pricePerDay: product.pricePerDay,
+          rating: product.rating,
+          owner: product.owner,
+          ownerId: product.ownerId,
+          description: product.description,
+          category: product.category,
+          isBooked: false,
+        );
+        debugPrint('✅ Product ${product.name} marked as available');
+        notifyListeners();
+      }
     }
   }
 

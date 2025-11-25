@@ -6,8 +6,11 @@ import '../models/product.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/product_image_widget.dart';
 import '../providers/product_provider.dart';
+import '../providers/booking_provider.dart';
 import '../utils/drawer_navigator.dart';
 import 'product_form_page.dart';
+import 'rental_requests_page.dart';
+import 'current_renter_page.dart';
 
 class PemilikProdukPage extends StatefulWidget {
   const PemilikProdukPage({super.key});
@@ -23,6 +26,15 @@ class _PemilikProdukPageState extends State<PemilikProdukPage> {
   String _kategori = 'Semua';
   bool _pilihSemua = false;
   final Map<String, bool> _checked = {};
+
+  @override
+  void initState() {
+    super.initState();
+    // Load products from Supabase when page first loads
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<ProductProvider>().reloadFromSupabase();
+    });
+  }
 
   void _togglePilihSemua(bool value) {
     final provider = Provider.of<ProductProvider>(context, listen: false);
@@ -221,6 +233,14 @@ class _PemilikProdukPageState extends State<PemilikProdukPage> {
                       productProvider.updateProduct(edited);
                     }
                   },
+                  onViewRequests: (p) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => RentalRequestsPage(product: p),
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 20),
                 const Text(
@@ -235,6 +255,14 @@ class _PemilikProdukPageState extends State<PemilikProdukPage> {
                   onChecked: (id, val) => setState(() => _checked[id] = val),
                   onHapus: _onHapusProduk,
                   onEdit: (_) {},
+                  onViewRequests: (p) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => RentalRequestsPage(product: p),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
@@ -358,6 +386,7 @@ class _ProdukList extends StatelessWidget {
   final void Function(String, bool) onChecked;
   final void Function(Product) onHapus;
   final void Function(Product) onEdit;
+  final void Function(Product) onViewRequests;
   const _ProdukList({
     required this.items,
     required this.checked,
@@ -365,6 +394,7 @@ class _ProdukList extends StatelessWidget {
     required this.onChecked,
     required this.onHapus,
     required this.onEdit,
+    required this.onViewRequests,
   });
 
   String _formatRupiah(int value) {
@@ -424,76 +454,251 @@ class _ProdukList extends StatelessWidget {
 
         final p = items[index];
         final isChecked = checked[p.id] ?? false;
-        return Card(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          elevation: 2,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              children: [
-                Checkbox(
-                  value: isChecked,
-                  onChanged: (v) => onChecked(p.id, v ?? false),
+        return Consumer<BookingProvider>(
+          builder: (context, bookingProvider, child) {
+            final pendingCount = bookingProvider
+                .getPendingBookingsForProduct(p.id)
+                .length;
+            final approvedBooking = bookingProvider
+                .getApprovedBookingForProduct(p.id);
+
+            return Card(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              elevation: 2,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
                 ),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Opacity(
-                    opacity: disabled ? 0.4 : 1,
-                    child: ProductImageWidget(
-                      imagePath: p.imageAsset,
-                      width: 64,
-                      height: 40,
-                      fit: BoxFit.cover,
+                child: Row(
+                  children: [
+                    Checkbox(
+                      value: isChecked,
+                      onChanged: (v) => onChecked(p.id, v ?? false),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        p.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Opacity(
+                        opacity: disabled ? 0.4 : 1,
+                        child: ProductImageWidget(
+                          imagePath: p.imageAsset,
+                          width: 64,
+                          height: 40,
+                          fit: BoxFit.cover,
+                        ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Rp ${_formatRupiah(p.pricePerDay.toInt())}/hari',
-                        style: const TextStyle(color: Color(0xFFEA7A00)),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            p.name,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Rp ${_formatRupiah(p.pricePerDay.toInt())}/hari',
+                            style: const TextStyle(color: Color(0xFFEA7A00)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // View requests button with badge OR current renter info
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        IconButton(
+                          onPressed: () {
+                            // If product is rented, show current renter info
+                            if (approvedBooking != null) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => CurrentRenterPage(
+                                    product: p,
+                                    booking: approvedBooking,
+                                  ),
+                                ),
+                              );
+                            } else {
+                              // Otherwise, show rental requests
+                              onViewRequests(p);
+                            }
+                          },
+                          icon: Icon(
+                            Icons.person,
+                            size: 24,
+                            color: (pendingCount > 0 || approvedBooking != null)
+                                ? const Color(0xFF5C62F6)
+                                : Colors.black54,
+                          ),
+                          tooltip: approvedBooking != null
+                              ? 'Lihat peminjam saat ini'
+                              : 'Lihat pengajuan rental',
+                        ),
+                        if (pendingCount > 0 && approvedBooking == null)
+                          Positioned(
+                            right: 6,
+                            top: 6,
+                            child: Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: const BoxDecoration(
+                                color: Colors.red,
+                                shape: BoxShape.circle,
+                              ),
+                              constraints: const BoxConstraints(
+                                minWidth: 16,
+                                minHeight: 16,
+                              ),
+                              child: Center(
+                                child: Text(
+                                  pendingCount > 9 ? '9+' : '$pendingCount',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(width: 4),
+                    // For rented products: show "Selesaikan Rental" button
+                    // For available products: show Edit and Delete buttons
+                    if (approvedBooking != null)
+                      ElevatedButton.icon(
+                        onPressed: () => _showCompleteRentalDialog(
+                          context,
+                          p,
+                          approvedBooking,
+                          bookingProvider,
+                        ),
+                        icon: const Icon(Icons.check_circle, size: 18),
+                        label: const Text('Selesaikan'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4CAF50),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      )
+                    else ...[
+                      IconButton(
+                        onPressed: disabled ? null : () => onEdit(p),
+                        icon: SvgPicture.asset(
+                          'assets/images/edit.svg',
+                          width: 20,
+                          height: 20,
+                          colorFilter: ColorFilter.mode(
+                            disabled ? Colors.black26 : Colors.black,
+                            BlendMode.srcIn,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        onPressed: () => onHapus(p),
+                        icon: SvgPicture.asset(
+                          'assets/images/delete.svg',
+                          width: 20,
+                          height: 20,
+                          colorFilter: const ColorFilter.mode(
+                            Colors.red,
+                            BlendMode.srcIn,
+                          ),
+                        ),
                       ),
                     ],
-                  ),
+                  ],
                 ),
-                IconButton(
-                  onPressed: disabled ? null : () => onEdit(p),
-                  icon: SvgPicture.asset(
-                    'assets/images/edit.svg',
-                    width: 20,
-                    height: 20,
-                    colorFilter: ColorFilter.mode(
-                      disabled ? Colors.black26 : Colors.black,
-                      BlendMode.srcIn,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                IconButton(
-                  onPressed: () => onHapus(p),
-                  icon: SvgPicture.asset(
-                    'assets/images/delete.svg',
-                    width: 20,
-                    height: 20,
-                    colorFilter: const ColorFilter.mode(
-                      Colors.red,
-                      BlendMode.srcIn,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showCompleteRentalDialog(
+    BuildContext context,
+    Product product,
+    dynamic booking,
+    dynamic bookingProvider,
+  ) {
+    showDialog(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
           ),
+          title: const Text(
+            'Selesaikan Rental',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          content: const Text(
+            'Apakah Anda yakin ingin menyelesaikan rental ini? Produk akan kembali tersedia untuk disewa.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              style: TextButton.styleFrom(foregroundColor: Colors.black54),
+              child: const Text('Batal'),
+            ),
+            TextButton(
+              onPressed: () async {
+                try {
+                  // Complete booking
+                  await bookingProvider.completeBooking(booking.id);
+
+                  // Mark product as available
+                  final productProvider = context.read<ProductProvider>();
+                  productProvider.markProductAsAvailable(product.id);
+
+                  if (context.mounted) {
+                    Navigator.pop(dialogContext); // Close dialog
+
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Rental berhasil diselesaikan'),
+                        backgroundColor: Color(0xFF4CAF50),
+                      ),
+                    );
+                  }
+                } catch (e) {
+                  if (context.mounted) {
+                    Navigator.pop(dialogContext); // Close dialog
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Gagal menyelesaikan rental: $e'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  }
+                }
+              },
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFF4CAF50),
+              ),
+              child: const Text('Ya, Selesaikan'),
+            ),
+          ],
         );
       },
     );

@@ -4,14 +4,12 @@ import 'package:dotted_border/dotted_border.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/product.dart';
-import '../models/session.dart';
-import '../utils/image_storage_helper.dart';
+import '../models/session.dart' as app_session;
+import '../services/storage_service.dart';
 
-/// A single page that adapts for both Add and Edit Product flows.
-/// - If [initialProduct] is null: Add mode.
-/// - If [initialProduct] is provided: Edit mode and fields are prefilled.
 class ProductFormPage extends StatefulWidget {
   final Product? initialProduct;
   const ProductFormPage({super.key, this.initialProduct});
@@ -22,6 +20,7 @@ class ProductFormPage extends StatefulWidget {
 
 class _ProductFormPageState extends State<ProductFormPage> {
   final _formKey = GlobalKey<FormState>();
+  final _storageService = StorageService();
 
   late final TextEditingController _titleCtrl;
   late final TextEditingController _priceCtrl;
@@ -88,16 +87,14 @@ class _ProductFormPageState extends State<ProductFormPage> {
     setState(() => _isLoading = true);
 
     try {
-      String imagePath;
+      String? imageUrl;
 
-      // Jika ada gambar baru yang dipilih, simpan ke storage
+      // Upload gambar ke Supabase Storage jika ada gambar baru
       if (_pickedImageFile != null) {
-        imagePath = await ImageStorageHelper.saveImage(_pickedImageFile!);
+        imageUrl = await _storageService.uploadProductImage(_pickedImageFile!);
       } else {
-        // Gunakan gambar existing atau default
-        imagePath =
-            widget.initialProduct?.imageAsset ??
-            'assets/images/gambar_produk.png';
+        // Gunakan URL existing untuk edit mode
+        imageUrl = widget.initialProduct?.imageAsset;
       }
 
       final product = Product(
@@ -105,14 +102,18 @@ class _ProductFormPageState extends State<ProductFormPage> {
             widget.initialProduct?.id ??
             DateTime.now().millisecondsSinceEpoch.toString(),
         name: _titleCtrl.text.trim(),
-        imageAsset: imagePath,
+        imageAsset: imageUrl ?? 'assets/images/gambar_produk.png',
         pricePerDay:
             double.tryParse(
               _priceCtrl.text.replaceAll('.', '').replaceAll(',', ''),
             ) ??
             0,
         rating: widget.initialProduct?.rating ?? 0,
-        owner: widget.initialProduct?.owner ?? Session.username,
+        owner: widget.initialProduct?.owner ?? app_session.Session.username,
+        ownerId:
+            widget.initialProduct?.ownerId ??
+            Supabase.instance.client.auth.currentUser?.id ??
+            '',
         description: _descCtrl.text.trim(),
         category: _selectedCategory,
         isBooked: widget.initialProduct?.isBooked ?? false,
@@ -126,7 +127,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
       // Tampilkan error message
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal menyimpan gambar: $e'),
+          content: Text('Gagal menyimpan produk: $e'),
           backgroundColor: Colors.red,
         ),
       );

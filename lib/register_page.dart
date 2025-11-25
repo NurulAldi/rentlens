@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'services/user_service.dart';
+import 'repositories/user_repository.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -15,7 +15,8 @@ class _RegisterPageState extends State<RegisterPage> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   bool _obscure = true;
-  final _userService = UserService();
+  final _repo = UserRepository();
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -25,33 +26,76 @@ class _RegisterPageState extends State<RegisterPage> {
     super.dispose();
   }
 
-  void _register() {
+  Future<void> _register() async {
     final username = _usernameController.text.trim();
     final email = _emailController.text.trim();
     final password = _passwordController.text;
     final role = isBorrower ? 'Peminjam' : 'Pemilik';
 
-    final (success, message) = _userService.register(
-      username: username,
-      email: email,
-      password: password,
-      role: role,
-    );
+    // Basic validation
+    if (username.isEmpty || email.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Semua field harus diisi'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: success ? Colors.green : Colors.red,
-      ),
-    );
+    setState(() => _isLoading = true);
 
-    if (success) {
-      _usernameController.clear();
-      _emailController.clear();
-      _passwordController.clear();
-      setState(() {
-        isBorrower = true;
-      });
+    try {
+      final (user, error) = await _repo.signUp(
+        email: email,
+        password: password,
+        username: username,
+        role: role,
+      );
+
+      if (!mounted) return;
+
+      if (user != null) {
+        // Registration successful
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Pendaftaran berhasil! Silakan login.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+
+        // Clear form and navigate to login
+        _usernameController.clear();
+        _emailController.clear();
+        _passwordController.clear();
+        setState(() {
+          isBorrower = true;
+        });
+
+        // Navigate to login page after a short delay
+        Future.delayed(const Duration(seconds: 1), () {
+          if (mounted) {
+            Navigator.pushReplacementNamed(context, '/login');
+          }
+        });
+      } else {
+        // Show error
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error ?? 'Pendaftaran gagal'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -126,7 +170,11 @@ class _RegisterPageState extends State<RegisterPage> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                _PrimaryButton(label: 'Daftar', onPressed: _register),
+                _PrimaryButton(
+                  label: 'Daftar',
+                  onPressed: _isLoading ? () {} : _register,
+                  isLoading: _isLoading,
+                ),
                 const SizedBox(height: 16),
                 _BottomLink(
                   text: 'Sudah punya akun?',
@@ -246,9 +294,14 @@ class _FilledField extends StatelessWidget {
 }
 
 class _PrimaryButton extends StatelessWidget {
-  const _PrimaryButton({required this.label, required this.onPressed});
+  const _PrimaryButton({
+    required this.label,
+    required this.onPressed,
+    this.isLoading = false,
+  });
   final String label;
   final VoidCallback onPressed;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -265,11 +318,23 @@ class _PrimaryButton extends StatelessWidget {
           elevation: 6,
           shadowColor: const Color(0x335C62F6),
         ),
-        onPressed: onPressed,
-        child: Text(
-          label,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
+        onPressed: isLoading ? null : onPressed,
+        child: isLoading
+            ? const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+              )
+            : Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
       ),
     );
   }

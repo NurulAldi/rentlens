@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../providers/peminjam_profile_provider.dart';
+import '../providers/product_provider.dart';
 
 class PeminjamEditProfilePage extends StatefulWidget {
   const PeminjamEditProfilePage({super.key});
@@ -20,6 +21,7 @@ class _PeminjamEditProfilePageState extends State<PeminjamEditProfilePage> {
 
   String? _imageAsset = 'assets/images/profile_image.png';
   File? _imageFile;
+  bool _isLoading = false;
 
   @override
   void initState() {
@@ -68,18 +70,19 @@ class _PeminjamEditProfilePageState extends State<PeminjamEditProfilePage> {
     }
   }
 
-  void _saveProfile() {
-    // Validasi
+  Future<void> _saveProfile() async {
+    // Validasi username tidak boleh kosong
     if (_nameController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Nama tidak boleh kosong'),
+          content: Text('Username tidak boleh kosong'),
           backgroundColor: Colors.red,
         ),
       );
       return;
     }
 
+    // Validasi bio tidak boleh kosong
     if (_bioController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -90,25 +93,57 @@ class _PeminjamEditProfilePageState extends State<PeminjamEditProfilePage> {
       return;
     }
 
-    // Save to provider
-    final profileProvider = context.read<PeminjamProfileProvider>();
-    profileProvider.updateProfile(
-      name: _nameController.text.trim(),
-      bio: _bioController.text.trim(),
-      imagePath: _imageFile?.path,
-      imageAsset: _imageAsset,
-    );
+    setState(() => _isLoading = true);
 
-    // Show success message
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Profil berhasil diperbarui'),
-        backgroundColor: Colors.green,
-      ),
-    );
+    try {
+      // Update profile via provider (uploads to Supabase)
+      final profileProvider = context.read<PeminjamProfileProvider>();
+      final error = await profileProvider.updateProfile(
+        username: _nameController.text.trim(),
+        bio: _bioController.text.trim(),
+        imageFile: _imageFile,
+      );
 
-    // Navigate back
-    Navigator.pop(context);
+      if (!mounted) return;
+
+      if (error != null) {
+        // Show error message
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error), backgroundColor: Colors.red),
+        );
+        return;
+      }
+
+      // Reload products if username changed (to update owner_id references)
+      final productProvider = context.read<ProductProvider>();
+      await productProvider.reloadFromSupabase();
+
+      if (!mounted) return;
+
+      // Show success message
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Profil berhasil diperbarui'),
+          backgroundColor: Colors.green,
+        ),
+      );
+
+      // Navigate back
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal menyimpan: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   @override
@@ -151,7 +186,10 @@ class _PeminjamEditProfilePageState extends State<PeminjamEditProfilePage> {
                     backgroundImage: _imageFile != null
                         ? FileImage(_imageFile!)
                         : _imageAsset != null
-                        ? AssetImage(_imageAsset!) as ImageProvider
+                        ? (_imageAsset!.startsWith('http://') ||
+                                  _imageAsset!.startsWith('https://'))
+                              ? NetworkImage(_imageAsset!) as ImageProvider
+                              : AssetImage(_imageAsset!) as ImageProvider
                         : null,
                     child: _imageFile == null && _imageAsset == null
                         ? const Icon(Icons.person, size: 60, color: Colors.grey)
@@ -204,7 +242,7 @@ class _PeminjamEditProfilePageState extends State<PeminjamEditProfilePage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Nama',
+                    'Username',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -215,7 +253,7 @@ class _PeminjamEditProfilePageState extends State<PeminjamEditProfilePage> {
                   TextField(
                     controller: _nameController,
                     decoration: InputDecoration(
-                      hintText: 'Masukkan nama Anda',
+                      hintText: 'Masukkan username Anda',
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: BorderSide(color: Colors.grey.shade300),
@@ -302,7 +340,7 @@ class _PeminjamEditProfilePageState extends State<PeminjamEditProfilePage> {
 
             // Save Button
             ElevatedButton(
-              onPressed: _saveProfile,
+              onPressed: _isLoading ? null : _saveProfile,
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF5C62F6),
                 foregroundColor: Colors.white,
@@ -312,10 +350,22 @@ class _PeminjamEditProfilePageState extends State<PeminjamEditProfilePage> {
                 ),
                 elevation: 0,
               ),
-              child: const Text(
-                'Simpan Perubahan',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-              ),
+              child: _isLoading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      ),
+                    )
+                  : const Text(
+                      'Simpan Perubahan',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
             ),
           ],
         ),

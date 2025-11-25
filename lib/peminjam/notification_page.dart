@@ -6,7 +6,6 @@ import '../widgets/app_drawer.dart';
 import '../utils/drawer_navigator.dart';
 import '../models/session.dart';
 
-// ...existing code from original notification_page.dart...
 class NotificationItem {
   final String title;
   final String time;
@@ -20,7 +19,7 @@ class NotificationItem {
 
 class NotificationPage extends StatefulWidget {
   const NotificationPage({super.key, this.items});
-  final List<NotificationItem>? items; // if null we will use demo data
+  final List<NotificationItem>? items;
 
   @override
   State<NotificationPage> createState() => _NotificationPageState();
@@ -30,7 +29,6 @@ class _NotificationPageState extends State<NotificationPage> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   DrawerMenu activeDrawerMenu = DrawerMenu.notifikasi;
 
-  // Check if current user is test account (pemilik1 or peminjam1)
   bool get _isTestAccount =>
       Session.username == 'pemilik1' || Session.username == 'peminjam1';
 
